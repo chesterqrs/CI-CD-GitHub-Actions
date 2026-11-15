@@ -1,0 +1,10 @@
+
+stages:
+  - test
+
+check_readme:
+  stage: test
+  image: alpine:3.22
+  script: 
+    - echo "Checking README.md"
+    - test -f README.md
