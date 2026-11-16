@@ -4,6 +4,8 @@ stages:
 
 check_readme:
   stage: test
+  tags:
+    - ubuntu-local
   image: alpine:3.22
   script: 
     - echo "Checking README.md"
