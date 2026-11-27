@@ -1,0 +1,219 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Taskflow — DevOps Lab</title>
+  <style>
+    :root {
+      font-family: Inter, system-ui, sans-serif;
+      color: #edf2f7;
+      background: #10141b;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    .layout { display: flex; min-height: 100vh; }
+    aside {
+      width: 240px; padding: 32px 24px;
+      background: #171d26;
+      border-right: 1px solid #2c3440;
+    }
+    .brand { font-size: 22px; font-weight: 800; margin-bottom: 48px; }
+    .brand span { color: #77d9a3; }
+    .nav { padding: 14px; background: #243d34; color: #77d9a3; border-radius: 12px; }
+    main { flex: 1; max-width: 1100px; padding: 64px 7%; }
+    .eyebrow { color: #77d9a3; font-size: 12px; letter-spacing: 2px; font-weight: 700; }
+    h1 { font-size: clamp(30px, 5vw, 44px); margin: 12px 0; letter-spacing: -1.5px; }
+    .muted { color: #95a0b0; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 36px 0; }
+    .stat, .panel { background: #1b222c; border: 1px solid #303946; border-radius: 18px; }
+    .stat { padding: 24px; }
+    .stat strong { display: block; font-size: 32px; margin-top: 12px; }
+    .panel { padding: 28px; }
+    .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    h2 { margin: 0; font-size: 20px; }
+    form { display: flex; gap: 10px; }
+    input {
+      width: 100%; min-width: 0;
+      background: #11161d; color: white;
+      border: 1px solid #364252; border-radius: 10px;
+      padding: 15px; font: inherit; outline: none;
+    }
+    input:focus { border-color: #77d9a3; }
+    button { cursor: pointer; font: inherit; }
+    .add { background: #77d9a3; color: #102219; border: none; border-radius: 10px; padding: 0 23px; font-weight: 700; }
+    .filters { display: flex; gap: 10px; margin: 26px 0 12px; }
+    .filter { background: transparent; color: #95a0b0; border: 1px solid #364252; padding: 9px 15px; border-radius: 9px; }
+    .filter.active { background: #243d34; border-color: #3b8060; color: #77d9a3; }
+    #list { list-style: none; padding: 0; margin: 0; }
+    .task { display: flex; align-items: center; gap: 14px; padding: 19px 0; border-bottom: 1px solid #303946; }
+    .task:last-child { border-bottom: none; }
+    .task-title { flex: 1; overflow-wrap: anywhere; }
+    .task.done .task-title { text-decoration: line-through; color: #748393; }
+    .check { width: 23px; height: 23px; border: 2px solid #728194; border-radius: 50%; background: transparent; color: #102219; }
+    .done .check { background: #77d9a3; border-color: #77d9a3; }
+    .delete { background: none; border: none; color: #8794a5; font-size: 22px; }
+    .delete:hover { color: #fa8989; }
+    .empty { text-align: center; color: #95a0b0; padding: 38px; }
+    #message { color: #ff9999; min-height: 20px; margin-top: 12px; }
+    @media(max-width: 740px) {
+      aside { display: none; }
+      main { padding: 32px 18px; }
+      .stats { gap: 8px; }
+      .stat { padding: 16px; }
+      .panel { padding: 18px; }
+      form { flex-wrap: wrap; }
+      .add { min-height: 44px; width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside>
+      <div class="brand"><span>◆</span> Taskflow</div>
+      <div class="nav">Мои задачи</div>
+    </aside>
+    <main>
+      <div class="eyebrow">DEVOPS DELIVERY LAB</div>
+      <h1>Мои задачи</h1>
+      <p class="muted">Простое пространство для управления задачами.</p>
+
+      <div class="stats">
+        <div class="stat"><span class="muted">Всего</span><strong id="total">0</strong></div>
+        <div class="stat"><span class="muted">Активные</span><strong id="active">0</strong></div>
+        <div class="stat"><span class="muted">Готово</span><strong id="done">0</strong></div>
+      </div>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>Список задач</h2>
+          <span class="muted" id="count">0 задач</span>
+        </div>
+        <form id="form">
+          <input id="title" placeholder="Что нужно сделать?" required maxlength="200">
+          <button class="add" type="submit">Добавить</button>
+        </form>
+        <div class="filters">
+          <button class="filter active" data-filter="all">Все</button>
+          <button class="filter" data-filter="active">Активные</button>
+          <button class="filter" data-filter="done">Готово</button>
+        </div>
+        <ul id="list"></ul>
+        <div id="message" role="alert"></div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    let tasks = [];
+    let filter = "all";
+    const el = id => document.getElementById(id);
+
+    async function api(path, options = {}) {
+      const response = await fetch(path, {
+        ...options,
+        headers: { "Content-Type": "application/json" }
+      });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      return response.status === 204 ? null : response.json();
+    }
+
+    async function refresh() {
+      try {
+        tasks = await api("/tasks");
+        el("message").textContent = "";
+        render();
+      } catch (error) {
+        el("message").textContent = "Ошибка загрузки задач: " + error.message;
+      }
+    }
+
+    function render() {
+      el("total").textContent = tasks.length;
+      el("active").textContent = tasks.filter(t => !t.completed).length;
+      el("done").textContent = tasks.filter(t => t.completed).length;
+      el("count").textContent = tasks.length + " задач";
+
+      const visible = tasks.filter(t =>
+        filter === "all" ||
+        (filter === "active" && !t.completed) ||
+        (filter === "done" && t.completed)
+      );
+
+      const list = el("list");
+      list.replaceChildren();
+
+      if (!visible.length) {
+        const empty = document.createElement("li");
+        empty.className = "empty";
+        empty.textContent = "Здесь пока нет задач";
+        list.append(empty);
+      }
+
+      visible.forEach(task => {
+        const li = document.createElement("li");
+        li.className = "task" + (task.completed ? " done" : "");
+
+        const check = document.createElement("button");
+        check.className = "check";
+        check.textContent = task.completed ? "✓" : "";
+        check.setAttribute("aria-label", "Переключить выполнение");
+        check.onclick = () => run(() =>
+          api(`/tasks/${task.id}/toggle`, {method: "PATCH"})
+        );
+
+        const title = document.createElement("span");
+        title.className = "task-title";
+        title.textContent = task.title;
+
+        const remove = document.createElement("button");
+        remove.className = "delete";
+        remove.textContent = "×";
+        remove.setAttribute("aria-label", "Удалить задачу");
+        remove.onclick = () => run(() =>
+          api(`/tasks/${task.id}`, {method: "DELETE"})
+        );
+
+        li.append(check, title, remove);
+        list.append(li);
+      });
+    }
+
+    async function run(action) {
+      try {
+        await action();
+        await refresh();
+      } catch (error) {
+        el("message").textContent = "Ошибка: " + error.message;
+      }
+    }
+
+    el("form").onsubmit = async event => {
+      event.preventDefault();
+      const input = el("title");
+      const title = input.value.trim();
+      if (!title) return;
+
+      await run(() => api("/tasks", {
+        method: "POST",
+        body: JSON.stringify({title})
+      }));
+      input.value = "";
+      input.focus();
+    };
+
+    document.querySelectorAll(".filter").forEach(button => {
+      button.onclick = () => {
+        filter = button.dataset.filter;
+        document.querySelectorAll(".filter").forEach(b =>
+          b.classList.toggle("active", b === button)
+        );
+        render();
+      };
+    });
+
+    refresh();
+  </script>
+</body>
+</html>
